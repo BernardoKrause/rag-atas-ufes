@@ -4,6 +4,8 @@ Sistema Graph-RAG para consulta em linguagem natural a atas de reuniões colegia
 
 Desenvolvido como Trabalho de Conclusão de Curso (TCC) em Ciência da Computação — UFES.
 
+Título do TCC: *Da recuperação híbrida à consulta em linguagem natural: uma plataforma baseada em Graph-RAG para as atas dos órgãos colegiados da UFES*. Os apêndices do texto (catálogo das atas, métricas e fichas por pergunta, implementação, personas e telas) estão em [docs/tcc/material-complementar.pdf](docs/tcc/material-complementar.pdf).
+
 ## Arquitetura
 
 - **Segmentação estrutural** das atas por item de pauta (não por tamanho fixo de texto)
