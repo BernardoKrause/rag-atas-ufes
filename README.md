@@ -80,11 +80,21 @@ Projeto em desenvolvimento incremental, dividido em partes (um PR por parte).
 
 ## Reprodução da avaliação
 
-A avaliação do TCC foi a rodada registrada de 19/11/2026 (`python -m app.avaliacao.rodada`) e os experimentos complementares (`python -m app.avaliacao.experimentos`). A tag `tcc2-avaliacao` marca o código dessa versão.
+A avaliação do TCC tem duas rodadas registradas (`python -m app.avaliacao.rodada`), com experimentos complementares em cada uma (`python -m app.avaliacao.experimentos`). Os resultados apresentados no texto são os da rodada principal.
+
+| | Linha de base | Rodada principal |
+|---|---|---|
+| Data | 19/11/2026 | 24/11/2026 |
+| Sistema | antes da correção da segmentação e do grafo | depois da correção |
+| Commits | `b6c665c` (recuperação e geração), `caec255` (RAGAS) e `e427271` (experimentos), todos na tag `tcc2-avaliacao` | `af23f54` (rodada e experimentos) |
+| Execuções por condição | três | uma |
+| RAGAS | nas quatro condições, sobre a primeira execução | na híbrida e na expandida com campos |
+
+As quatro condições são `hibrida`, `hibrida_campos`, `expandida` e `expandida_campos`. Depois da rodada principal, o commit `e8a79bb` corrigiu uma regra do grafo, e o grafo foi reconstruído com ele, sem mudar os itens recuperados nem os contextos das perguntas da rodada.
 
 **O que não está no repositório:** as atas (PDFs) e o inventário, a referência validada (perguntas, respostas esperadas e evidências), os bancos de dados, os registros da rodada, a chave da pseudonimização e o arquivo `.env`. As atas são públicas e precisam ser obtidas nos sítios dos órgãos; a reprodução integral depende de reconstruir o corpus e de usar os mesmos arquivos de modelo.
 
-**Ambiente da rodada:** Apple M5 (10 núcleos), 16 GB de memória unificada, macOS 26.5, Python 3.13. Serviços: PostgreSQL 16.14, Qdrant 1.19.0, Neo4j 5.26.29 Community (fixados no `docker-compose.yml`) e Ollama 0.34.4, rodando direto no macOS para usar a GPU.
+**Ambiente das rodadas:** Apple M5 (10 núcleos), 16 GB de memória unificada, macOS 26.5 (19/11) e 26.7.3 (24/11), Python 3.13. Serviços: PostgreSQL 16.14, Qdrant 1.19.0, Neo4j 5.26.29 Community (fixados no `docker-compose.yml` atual) e Ollama 0.34.4, rodando direto no macOS para usar a GPU.
 
 **Modelos:**
 
@@ -95,17 +105,41 @@ A avaliação do TCC foi a rodada registrada de 19/11/2026 (`python -m app.avali
 | Embeddings | `PORTULAN/serafim-100m-portuguese-pt-sentence-encoder-ir` | revisão `f27c45d` |
 | Nomes (pseudonimização) | `Gpaiva/NERDE-base` | revisão `02a72c8` |
 
-**Passos:**
+**Preparação, para qualquer uma das rodadas:**
 
-1. Copie `.env.example` para `.env` e preencha, incluindo `ANONYMIZATION_SECRET_KEY` e o caminho do corpus. A mesma chave precisa ser usada em toda a reconstrução, porque os pseudônimos dependem dela.
-2. Suba os serviços com `docker compose up -d postgres qdrant neo4j neo4j-teste` e crie as tabelas com `cd backend && alembic upgrade head`.
-3. Instale as dependências: `pip install -r requirements.txt -r requirements-avaliacao.txt`, e baixe os modelos no Ollama (`ollama pull qwen2.5:7b` e `ollama pull qwen2.5:14b`), conferindo os digests com `ollama list`.
-4. Coloque os PDFs e o `inventario_atas.csv` no caminho configurado e rode `python -m app.ingestion.completa`.
-5. Rode as etapas da avaliação contra a referência validada, nesta ordem: `recuperacao`, `geracao --repeticao 1`, `k_ampliado`, `geracao --repeticao 2`, `geracao --repeticao 3`, `ragas` e `metricas`, sempre com `--referencia <arquivo> --saida <pasta>`. Cada etapa pode ser retomada e grava no `manifesto.json` da pasta o commit, as versões dos dados e dos modelos e os parâmetros.
-6. Os experimentos complementares usam `python -m app.avaliacao.experimentos setor` e `abstencao --perguntas <arquivo>`, com a mesma referência.
+1. Use o código da rodada que vai reproduzir: `git checkout tcc2-avaliacao` para a linha de base ou `git checkout af23f54` para a rodada principal.
+2. Copie `.env.example` para `.env` e preencha, incluindo `ANONYMIZATION_SECRET_KEY` e o caminho do corpus. A mesma chave precisa ser usada em toda a reconstrução, porque os pseudônimos dependem dela.
+3. Suba os serviços com `docker compose up -d postgres qdrant neo4j neo4j-teste` e crie as tabelas com `cd backend && alembic upgrade head`. Na tag `tcc2-avaliacao`, o `docker-compose.yml` ainda não fixava as versões: ajuste as imagens para as versões listadas acima.
+4. Instale as dependências: `pip install -r requirements.txt -r requirements-avaliacao.txt`, e baixe os modelos no Ollama (`ollama pull qwen2.5:7b` e `ollama pull qwen2.5:14b`), conferindo os digests com `ollama list`.
+5. Coloque os PDFs e o `inventario_atas.csv` no caminho configurado e rode `python -m app.ingestion.completa`.
+
+Cada rodada usa a sua própria base: a segmentação mudou entre as duas, e os identificadores dos itens da referência acompanham a base. Para manter as duas na mesma máquina, use outro banco, outra coleção e outra instância do grafo (`POSTGRES_DB`, `QDRANT_COLLECTION` e `NEO4J_BOLT_PORT`).
+
+Todas as etapas abaixo recebem `--referencia <arquivo> --saida <pasta>` e rodam em `backend/` com `python -m app.avaliacao.rodada <etapa>`. Cada etapa pode ser retomada e grava no `manifesto.json` da pasta o commit, as versões dos dados e dos modelos e os parâmetros.
+
+**Roteiro da rodada principal (24/11/2026):**
+
+1. `recuperacao`
+2. `geracao --repeticao 1`
+3. `k_ampliado`
+4. `ragas --condicoes hibrida,expandida_campos`
+5. `metricas`
+6. Experimentos: `python -m app.avaliacao.experimentos` com `setor`, `seletor` e `abstencao --perguntas <arquivo>`
+
+**Roteiro da linha de base (19/11/2026):**
+
+1. `recuperacao`
+2. `geracao --repeticao 1`
+3. `k_ampliado`
+4. `geracao --repeticao 2` e `geracao --repeticao 3`
+5. `ragas` (sem `--condicoes`, avalia as quatro condições na primeira execução)
+6. `metricas`
+7. Experimentos: `python -m app.avaliacao.experimentos` com `setor` e `abstencao --perguntas <arquivo>`
 
 Esses passos não foram repetidos a partir de uma cópia limpa do repositório.
 
 ## Licença
 
-MIT — ver [LICENSE](LICENSE).
+Apache License 2.0 — ver [LICENSE](LICENSE). Copyright 2026 Bernardo Krause. Até 16/12/2026, o código foi publicado sob a licença MIT, que continua nos commits anteriores à mudança.
+
+As dependências mantêm as próprias licenças. O PyMuPDF, usado na leitura dos PDFs, é distribuído sob AGPL-3.0 ou licença comercial.
